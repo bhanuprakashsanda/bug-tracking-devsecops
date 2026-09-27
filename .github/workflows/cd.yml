@@ -1,0 +1,32 @@
+name: CD
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy verified GHCR images
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Request Render deployment
+        env:
+          RENDER_DEPLOY_HOOK_WEB: ${{ secrets.RENDER_DEPLOY_HOOK_WEB }}
+          RENDER_DEPLOY_HOOK_API: ${{ secrets.RENDER_DEPLOY_HOOK_API }}
+        shell: bash
+        run: |
+          for service in WEB API; do
+            variable="RENDER_DEPLOY_HOOK_${service}"
+            hook="${!variable}"
+            if [[ -z "$hook" ]]; then
+              echo "::notice::Configure ${variable} to enable deployment of the ${service,,} image."
+            else
+              curl --fail --silent --show-error --request POST "$hook"
+            fi
+          done
